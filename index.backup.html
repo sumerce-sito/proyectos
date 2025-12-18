@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="TaskFlow - Gestión de tareas colaborativa para equipos">
+    <title>TaskFlow - Gestión de Tareas</title>
+
+    <!-- LIBRERÍAS EXTERNAS (CDNs Estables) -->
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SortableJS (Drag & Drop) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Google Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
+
+    <!-- CONFIGURACIÓN TAILWIND & ESTILOS CUSTOM -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        background: '#09090b',
+                        surface: '#18181b',
+                        border: '#27272a',
+                        primary: { DEFAULT: '#7c3aed', hover: '#6d28d9', light: '#a78bfa' },
+                        accent: { DEFAULT: '#06b6d4', hover: '#0891b2' }
+                    },
+                    animation: {
+                        'blob': 'blob 7s infinite',
+                        'fade-in': 'fadeIn 0.3s ease-out',
+                        'slide-up': 'slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
+                        'pop': 'pop 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+                    },
+                    keyframes: {
+                        blob: {
+                            '0%': { transform: 'translate(0px, 0px) scale(1)' },
+                            '33%': { transform: 'translate(30px, -50px) scale(1.1)' },
+                            '66%': { transform: 'translate(-20px, 20px) scale(0.9)' },
+                            '100%': { transform: 'translate(0px, 0px) scale(1)' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { opacity: '0', transform: 'translateY(20px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        },
+                        pop: {
+                            '0%': { opacity: '0', transform: 'scale(0.9)' },
+                            '100%': { opacity: '1', transform: 'scale(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #09090b;
+            color: #e2e8f0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 8px;
+            width: 8px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #3f3f46;
+            border-radius: 4px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #7c3aed;
+        }
+
+        /* Efectos Visuales */
+        .glass-panel {
+            background: rgba(24, 24, 27, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(4px);
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        /* Drag & Drop Styles */
+        .sortable-ghost {
+            opacity: 0.3;
+            background: #2e2e3a;
+            border: 2px dashed #7c3aed;
+        }
+
+        .sortable-drag {
+            cursor: grabbing;
+            opacity: 1 !important;
+            background: #18181b;
+            border: 1px solid #7c3aed;
+            transform: rotate(2deg) scale(1.02);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+            z-index: 9999;
+        }
+
+        /* Toast Notifications */
+        .toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        .toast {
+            pointer-events: auto;
+            background: #18181b;
+            border: 1px solid #27272a;
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 300px;
+            animation: slideInRight 0.3s forwards;
+        }
+
+        @keyframes slideInRight {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .toast-success {
+            border-left: 4px solid #10b981;
+        }
+
+        .toast-error {
+            border-left: 4px solid #ef4444;
+        }
+
+        .toast-info {
+            border-left: 4px solid #06b6d4;
+        }
+
+        /* Animation delays */
+        .animation-delay-2000 {
+            animation-delay: 2s;
+        }
+
+        .animation-delay-4000 {
+            animation-delay: 4s;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- FONDO ANIMADO -->
+    <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+        <div
+            class="absolute top-0 left-0 w-[500px] h-[500px] bg-primary/10 rounded-full mix-blend-screen filter blur-[120px] animate-blob">
+        </div>
+        <div
+            class="absolute top-0 right-0 w-[500px] h-[500px] bg-accent/10 rounded-full mix-blend-screen filter blur-[120px] animate-blob animation-delay-2000">
+        </div>
+        <div
+            class="absolute -bottom-32 left-20 w-[500px] h-[500px] bg-pink-600/10 rounded-full mix-blend-screen filter blur-[120px] animate-blob animation-delay-4000">
+        </div>
+    </div>
+
+    <!-- CONTENEDOR PRINCIPAL -->
+    <div id="app" class="relative z-10 h-screen w-screen flex flex-col">
+        <!-- El contenido se inyecta aquí con JS -->
+    </div>
+
+    <!-- CAPA DE MODALES Y TOASTS -->
+    <div id="modal-layer"></div>
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- LÓGICA DE LA APLICACIÓN -->
+    <script>
+        // ==========================================
+        // 1. GESTIÓN DE ESTADO (DATA STORE)
+        // ==========================================
+        const DEFAULT_USERS = [
+            { id: 'u1', name: 'Alex Rivera', initials: 'AR', avatar: '' },
+            { id: 'u2', name: 'Sarah Chen', initials: 'SC', avatar: '' },
+            { id: 'u3', name: 'Mike Johnson', initials: 'MJ', avatar: '' },
+        ];
+
+        const DEFAULT_LABELS = [
+            { id: 'l1', color: 'bg-indigo-600', text: 'Backend' },
+            { id: 'l2', color: 'bg-cyan-600', text: 'Frontend' },
+            { id: 'l3', color: 'bg-rose-600', text: 'Error' },
+            { id: 'l4', color: 'bg-purple-600', text: 'Urgente' },
+        ];
+
+        const INITIAL_DATA = {
+            tasks: {
+                't1': { id: 't1', title: 'Definir MVP', description: 'Características clave del producto.', members: ['u1'], labels: ['l4'], checklist: [], attachments: [], dueDate: new Date(Date.now() + 86400000).toISOString() },
+                't2': { id: 't2', title: 'Configurar Repositorio', description: '', members: ['u2'], labels: ['l1'], checklist: [], attachments: [] },
+                't3': { id: 't3', title: 'Diseño de Interfaz', description: '', members: ['u1'], labels: ['l2'], checklist: [], attachments: [] }
+            },
+            columns: {
+                'c1': { id: 'c1', title: 'Por Hacer', taskIds: ['t1', 't2'] },
+                'c2': { id: 'c2', title: 'En Proceso', taskIds: ['t3'] },
+                'c3': { id: 'c3', title: 'Completado', taskIds: [] }
+            },
+            columnOrder: ['c1', 'c2', 'c3'],
+            eventTargetDate: new Date(Date.now() + 86400000 * 7).toISOString(),
+            users: [...DEFAULT_USERS],
+            labels: [...DEFAULT_LABELS]
+        };
+
+        let AppState = {
+            currentUser: JSON.parse(localStorage.getItem('tf_user')) || null,
+            auth: JSON.parse(localStorage.getItem('tf_auth')) || { admin: null, users: [] },
+            board: JSON.parse(localStorage.getItem('tf_data')) || INITIAL_DATA,
+            config: JSON.parse(localStorage.getItem('tf_config')) || { storage: 'local', gdrive: { url: '', token: '' } },
+            activity: JSON.parse(localStorage.getItem('tf_activity')) || [],
+            searchQuery: ''
+        };
+
+        // Migración simple si faltan datos
+        if (!AppState.board.users || AppState.board.users.length === 0) {
+            AppState.board.users = [...DEFAULT_USERS];
+        }
+
+        function saveState() {
+            localStorage.setItem('tf_data', JSON.stringify(AppState.board));
+            localStorage.setItem('tf_auth', JSON.stringify(AppState.auth));
+            localStorage.setItem('tf_config', JSON.stringify(AppState.config));
+            localStorage.setItem('tf_activity', JSON.stringify(AppState.activity.slice(0, 50))); // Solo últimas 50 actividades
+            if (AppState.currentUser) localStorage.setItem('tf_user', JSON.stringify(AppState.currentUser));
+            else localStorage.removeItem('tf_user');
+        }
+
+        // ==========================================
+        // SISTEMA DE ACTIVIDAD
+        // ==========================================
+        function logActivity(type, message, taskId = null) {
+            const activity = {
+                id: 'a' + Date.now(),
+                type, // 'create', 'update', 'complete', 'delete', 'attach'
+                message,
+                user: AppState.currentUser.name,
+                taskId,
+                timestamp: new Date().toISOString()
+            };
+            AppState.activity.unshift(activity);
+            if (AppState.activity.length > 50) AppState.activity = AppState.activity.slice(0, 50);
+            saveState();
+        }
+
+        // ==========================================
+        // 2. SISTEMA DE TOASTS (NOTIFICACIONES)
+        // ==========================================
+        window.showToast = function (message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+
+            let icon = 'info';
+            let colorClass = 'toast-info';
+            if (type === 'success') { icon = 'check-circle'; colorClass = 'toast-success'; }
+            if (type === 'error') { icon = 'alert-triangle'; colorClass = 'toast-error'; }
+
+            el.className = `toast ${colorClass}`;
+            el.innerHTML = `
+                <i data-lucide="${icon}" class="w-5 h-5 ${type === 'success' ? 'text-green-400' : (type === 'error' ? 'text-red-400' : 'text-blue-400')}"></i>
+                <div class="flex-1 text-sm font-medium">${message}</div>
+            `;
+
+            container.appendChild(el);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateX(100%)';
+                el.style.transition = 'all 0.3s';
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        // ==========================================
+        // 3. RENDERIZADO PRINCIPAL
+        // ==========================================
+        function initApp() {
+            try {
+                const app = document.getElementById('app');
+                app.innerHTML = '';
+
+                if (!AppState.currentUser) {
+                    renderLogin(app);
+                } else {
+                    renderBoard(app);
+                }
+                lucide.createIcons();
+            } catch (error) {
+                console.error("Error crítico:", error);
+                document.body.innerHTML = `<div class="p-10 text-white"><h1>Error Crítico</h1><p>${error.message}</p><button onclick="localStorage.clear(); location.reload();" class="bg-red-600 p-2 rounded mt-4">Resetear App</button></div>`;
+            }
+        }
+
+        // ==========================================
+        // 4. PANTALLA DE LOGIN
+        // ==========================================
+        function renderLogin(container) {
+            const isFirstRun = AppState.auth.admin === null;
+            container.innerHTML = `
+                <div class="h-full w-full flex items-center justify-center relative">
+                    <div class="z-10 w-full max-w-md p-8 animate-fade-in">
+                        <div class="text-center mb-8">
+                            <div class="w-20 h-20 mx-auto bg-gradient-to-br from-primary to-primary-hover rounded-2xl flex items-center justify-center text-white shadow-2xl shadow-primary/30 mb-6 rotate-3">
+                                <i data-lucide="layers" class="w-10 h-10"></i>
+                            </div>
+                            <h1 class="text-4xl font-bold text-white mb-2 tracking-tight">${isFirstRun ? 'Configurar TaskFlow' : 'Bienvenido a TaskFlow'}</h1>
+                            <p class="text-gray-400">${isFirstRun ? 'Crea la cuenta maestra para comenzar.' : 'Ingresa tus credenciales para continuar.'}</p>
+                        </div>
+                        <form onsubmit="handleLoginSubmit(event)" class="glass-panel p-8 rounded-2xl shadow-2xl space-y-5">
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 uppercase mb-1 block">Usuario</label>
+                                <input type="text" id="loginName" class="w-full bg-black/30 border border-border rounded-xl px-4 py-3 text-white focus:border-primary outline-none transition-colors" placeholder="${isFirstRun ? 'Ej: Admin Principal' : 'Tu nombre'}" required autofocus>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 uppercase mb-1 block">Clave</label>
+                                <input type="password" id="loginKey" class="w-full bg-black/30 border border-border rounded-xl px-4 py-3 text-white focus:border-primary outline-none transition-colors" placeholder="******" required>
+                            </div>
+                            <button type="submit" class="w-full bg-white hover:bg-gray-200 text-black font-bold py-3.5 rounded-xl transition-transform hover:scale-[1.02] shadow-lg mt-2">
+                                ${isFirstRun ? 'Crear Admin y Entrar' : 'Iniciar Sesión'}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.handleLoginSubmit = function (e) {
+            e.preventDefault();
+            const name = document.getElementById('loginName').value.trim();
+            const key = document.getElementById('loginKey').value.trim();
+
+            if (AppState.auth.admin === null) {
+                // Setup inicial
+                AppState.auth.admin = { name, key };
+                AppState.currentUser = { id: 'admin', name, initials: name.substring(0, 2).toUpperCase(), isAdmin: true };
+                if (!AppState.board.users.find(u => u.id === 'admin')) {
+                    AppState.board.users.push(AppState.currentUser);
+                }
+                saveState();
+                initApp();
+                showToast('¡Bienvenido, Administrador!', 'success');
+            } else {
+                // Login normal
+                if (AppState.auth.admin.name === name && AppState.auth.admin.key === key) {
+                    AppState.currentUser = { id: 'admin', name, initials: name.substring(0, 2).toUpperCase(), isAdmin: true };
+                    if (!AppState.board.users.find(u => u.id === 'admin')) {
+                        AppState.board.users.push(AppState.currentUser);
+                    }
+                    saveState();
+                    initApp();
+                } else {
+                    const user = AppState.auth.users.find(u => u.name === name && u.accessKey === key);
+                    if (user) {
+                        const uid = 'u-' + name.replace(/\s+/g, '').toLowerCase();
+                        let boardUser = AppState.board.users.find(u => u.id === uid);
+                        if (!boardUser) {
+                            boardUser = { id: uid, name, initials: name.substring(0, 2).toUpperCase(), isAdmin: false };
+                            AppState.board.users.push(boardUser);
+                        }
+                        AppState.currentUser = boardUser;
+                        saveState();
+                        initApp();
+                    } else {
+                        showToast('Credenciales incorrectas', 'error');
+                    }
+                }
+            }
+        }
+
+        // ==========================================
+        // 5. TABLERO (BOARD)
+        // ==========================================
+        function renderBoard(container) {
+            container.innerHTML = `
+                <nav class="h-16 bg-[#09090b]/90 backdrop-blur border-b border-border flex items-center justify-between px-6 shrink-0 z-40">
+                    <div class="flex items-center gap-4">
+                        <div class="flex items-center gap-2 font-bold text-xl text-white">
+                            <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center shadow-lg shadow-primary/20">
+                                <i data-lucide="layers" class="w-5 h-5 text-white"></i>
+                            </div>
+                            TaskFlow
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <div class="relative hidden md:block">
+                            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-2.5 text-gray-500"></i>
+                            <input type="text" id="searchInput" placeholder="Buscar..." class="bg-surface pl-9 pr-3 py-2 rounded-lg text-sm text-white border border-border focus:border-accent outline-none w-64">
+                        </div>
+                        <div class="flex items-center gap-3 pl-3 border-l border-border">
+                            <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-primary to-accent flex items-center justify-center text-xs font-bold text-white border-2 border-surface" title="${AppState.currentUser.name}">${AppState.currentUser.initials}</div>
+                            <button onclick="logout()" class="text-gray-400 hover:text-white" aria-label="Cerrar sesión"><i data-lucide="log-out" class="w-5 h-5"></i></button>
+                        </div>
+                    </div>
+                </nav>
+
+                <div class="h-14 bg-surface/30 border-b border-border flex items-center justify-between px-6 shrink-0">
+                    <div class="flex items-center gap-4">
+                        <h2 class="text-white font-bold flex items-center gap-2"><i data-lucide="briefcase" class="w-4 h-4 text-gray-500"></i> Tablero Principal</h2>
+                        <div class="h-6 w-px bg-border"></div>
+                        <div id="countdown" class="text-xs font-mono text-gray-400">Calculando...</div>
+                    </div>
+                    ${AppState.currentUser.isAdmin ? `<button onclick="openSettings()" class="text-xs bg-surface border border-border hover:bg-white/5 text-white px-3 py-1.5 rounded flex items-center gap-2 transition" aria-label="Abrir configuración"><i data-lucide="settings" class="w-3 h-3"></i> Ajustes</button>` : ''}
+                </div>
+
+                <div id="boardCanvas" class="flex-1 overflow-x-auto p-6 flex gap-6 align-start custom-scrollbar">
+                    <!-- Sidebar con estadísticas y actividad -->
+                    <div id="sidebar" class="w-80 shrink-0 flex flex-col gap-4 max-h-[calc(100vh-180px)] sticky left-0 top-0">
+                        <!-- Widget de Estadísticas -->
+                        <div class="glass-panel rounded-xl p-4 shadow-xl">
+                            <h3 class="text-sm font-bold text-gray-300 mb-4 flex items-center gap-2">
+                                <i data-lucide="bar-chart-3" class="w-4 h-4 text-primary"></i>
+                                Estadísticas del Proyecto
+                            </h3>
+                            <div id="stats-content" class="space-y-3"></div>
+                        </div>
+
+                        <!-- Widget de Actividad Reciente -->
+                        <div class="glass-panel rounded-xl p-4 shadow-xl flex-1 overflow-hidden flex flex-col">
+                            <h3 class="text-sm font-bold text-gray-300 mb-3 flex items-center gap-2">
+                                <i data-lucide="activity" class="w-4 h-4 text-accent"></i>
+                                Actividad Reciente
+                            </h3>
+                            <div id="activity-content" class="overflow-y-auto custom-scrollbar flex-1 space-y-2"></div>
+                        </div>
+                    </div>
+
+                    <!-- Columnas se renderizan aquí -->
+                    <div id="columns-container" class="flex gap-6 flex-1"></div>
+                </div>
+            `;
+
+            renderStatsWidget();
+            renderActivityWidget();
+            renderColumns();
+            startTimer();
+
+            // Search listener
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput) {
+                searchInput.addEventListener('input', (e) => {
+                    AppState.searchQuery = e.target.value.toLowerCase();
+                    renderColumns();
+                });
+            }
+        }
+
+        // ==========================================
+        // WIDGETS DE ESTADÍSTICAS Y ACTIVIDAD  
+        // ==========================================
+        function renderStatsWidget() {
+            const container = document.getElementById('stats-content');
+            if (!container) return;
+
+            const allTasks = Object.values(AppState.board.tasks);
+            const total = allTasks.length;
+            const lastColId = AppState.board.columnOrder[AppState.board.columnOrder.length - 1];
+            const completed = AppState.board.columns[lastColId]?.taskIds.length || 0;
+            const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+            const now = new Date().getTime();
+            const overdue = allTasks.filter(t => t.dueDate && new Date(t.dueDate).getTime() < now && !AppState.board.columns[lastColId].taskIds.includes(t.id)).length;
+
+            container.innerHTML = `
+                <div class="bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/30 rounded-lg p-3">
+                    <div class="text-xs text-gray-400 mb-1">Total de Tareas</div>
+                    <div class="text-2xl font-bold text-white">${total}</div>
+                </div>
+                
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="text-gray-400">Progreso General</span>
+                        <span class="text-primary font-bold">${percentage}%</span>
+                    </div>
+                    <div class="w-full bg-surface h-2 rounded-full overflow-hidden">
+                        <div class="bg-gradient-to-r from-primary to-accent h-full transition-all duration-500" style="width: ${percentage}%"></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div class="bg-black/20 rounded p-2">
+                        <div class="text-gray-500">Completadas</div>
+                        <div class="text-green-400 font-bold text-lg">${completed}</div>
+                    </div>
+                    <div class="bg-black/20 rounded p-2">
+                        <div class="text-gray-500">Pendientes</div>
+                        <div class="text-yellow-400 font-bold text-lg">${total - completed}</div>
+                    </div>
+                </div>
+
+                ${overdue > 0 ? `
+                    <div class="bg-red-500/10 border border-red-500/30 rounded-lg p-2 flex items-center gap-2">
+                        <i data-lucide="alert-circle" class="w-4 h-4 text-red-400"></i>
+                        <span class="text-xs text-red-300"><strong>${overdue}</strong> tarea${overdue > 1 ? 's' : ''} vencida${overdue > 1 ? 's' : ''}</span>
+                    </div>
+                ` : ''}
+            `;
+            lucide.createIcons();
+        }
+
+        function renderActivityWidget() {
+            const container = document.getElementById('activity-content');
+            if (!container) return;
+
+            const recentActivity = AppState.activity.slice(0, 10);
+
+            if (recentActivity.length === 0) {
+                container.innerHTML = `<div class="text-xs text-gray-500 text-center py-4">No hay actividad reciente</div>`;
+                return;
+            }
+
+            container.innerHTML = recentActivity.map(act => {
+                const timeAgo = getTimeAgo(act.timestamp);
+                let icon = 'circle';
+                let iconColor = 'text-gray-400';
+
+                switch (act.type) {
+                    case 'create': icon = 'plus-circle'; iconColor = 'text-green-400'; break;
+                    case 'complete': icon = 'check-circle'; iconColor = 'text-accent'; break;
+                    case 'delete': icon = 'trash-2'; iconColor = 'text-red-400'; break;
+                    case 'attach': icon = 'paperclip'; iconColor = 'text-purple-400'; break;
+                    case 'update': icon = 'edit'; iconColor = 'text-blue-400'; break;
+                }
+
+                return `
+                    <div class="flex gap-2 p-2 hover:bg-white/5 rounded transition ${act.taskId ? 'cursor-pointer' : ''}" ${act.taskId ? `onclick="openCardModal('${act.taskId}')"` : ''}>
+                        <i data-lucide="${icon}" class="w-3.5 h-3.5 ${iconColor} shrink-0 mt-0.5"></i>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-xs text-gray-300 leading-tight">${act.message}</div>
+                            <div class="text-[10px] text-gray-600 mt-0.5">${timeAgo}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function getTimeAgo(timestamp) {
+            const now = new Date().getTime();
+            const time = new Date(timestamp).getTime();
+            const diff = now - time;
+
+            const minutes = Math.floor(diff / 60000);
+            const hours = Math.floor(diff / 3600000);
+            const days = Math.floor(diff / 86400000);
+
+            if (minutes < 1) return 'Ahora';
+            if (minutes < 60) return `Hace ${minutes}m`;
+            if (hours < 24) return `Hace ${hours}h`;
+            return `Hace ${days}d`;
+        }
+
+        function renderColumns() {
+            const canvas = document.getElementById('columns-container');
+            if (!canvas) return;
+            canvas.innerHTML = '';
+
+            AppState.board.columnOrder.forEach(colId => {
+                const col = AppState.board.columns[colId];
+                const colEl = document.createElement('div');
+                colEl.className = "w-[300px] shrink-0 flex flex-col max-h-full";
+                colEl.dataset.id = colId;
+
+                colEl.innerHTML = `
+                    <div class="glass-panel rounded-xl flex flex-col h-full shadow-xl max-h-[calc(100vh-180px)]">
+                        <div class="p-3 flex items-center justify-between border-b border-white/5 handle cursor-grab">
+                            <h3 class="font-bold text-gray-200 text-sm pl-1">${col.title} <span class="ml-2 text-[10px] bg-white/10 px-2 py-0.5 rounded-full text-gray-400">${col.taskIds.length}</span></h3>
+                            ${AppState.currentUser.isAdmin ? `<button onclick="deleteColumn('${colId}')" class="text-gray-600 hover:text-rose-400 p-1" aria-label="Eliminar columna"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                        </div>
+                        <div class="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar task-list min-h-[50px]" id="list-${colId}" data-col-id="${colId}">
+                            <!-- Tareas aquí -->
+                        </div>
+                        <div class="p-3 pt-0 mt-auto">
+                            <button onclick="addTask('${colId}')" class="w-full flex items-center justify-center gap-2 text-gray-400 hover:text-white hover:bg-white/5 p-2 rounded-lg text-sm border border-dashed border-border hover:border-primary/50 transition mt-2" aria-label="Añadir tarea"><i data-lucide="plus" class="w-4 h-4"></i> Añadir</button>
+                        </div>
+                    </div>
+                `;
+
+                const listEl = colEl.querySelector('.task-list');
+
+                col.taskIds.forEach(taskId => {
+                    const task = AppState.board.tasks[taskId];
+                    if (!task) return;
+                    if (AppState.searchQuery && !task.title.toLowerCase().includes(AppState.searchQuery)) return;
+
+                    const card = document.createElement('div');
+                    card.className = "bg-[#202024] p-3 rounded-lg border border-[#2e2e34] hover:border-primary/50 cursor-pointer shadow-sm group relative animate-pop select-none";
+                    card.dataset.id = taskId;
+                    card.onclick = () => openCardModal(taskId);
+
+                    // Labels
+                    const labelsHtml = task.labels.map(l => {
+                        const labelData = typeof l === 'string' ? AppState.board.labels.find(lb => lb.id === l) : l;
+                        return labelData ? `<span class="${labelData.color} h-1.5 w-8 rounded-full block"></span>` : '';
+                    }).join('');
+
+                    // Members
+                    const membersHtml = task.members.map(m => {
+                        const u = AppState.board.users.find(user => user.id === (m.id || m));
+                        return u ? `<div class="w-6 h-6 rounded-full bg-surface border border-border flex items-center justify-center text-[9px] text-white font-bold" title="${u.name}">${u.initials}</div>` : '';
+                    }).join('');
+
+                    card.innerHTML = `
+                        <div class="flex gap-1 mb-2">${labelsHtml}</div>
+                        <div class="text-sm font-medium text-gray-100 mb-3">${task.title}</div>
+                        <div class="flex items-center justify-between border-t border-white/5 pt-2">
+                            <div class="flex gap-2 text-gray-500">
+                                ${task.description ? '<i data-lucide="align-left" class="w-3.5 h-3.5"></i>' : ''}
+                                ${task.attachments && task.attachments.length ? '<i data-lucide="paperclip" class="w-3.5 h-3.5"></i>' : ''}
+                                ${task.checklist && task.checklist.length ? `<span class="text-xs flex items-center gap-0.5"><i data-lucide="check-square" class="w-3.5 h-3.5"></i> ${task.checklist.filter(c => c.isChecked).length}/${task.checklist.length}</span>` : ''}
+                            </div>
+                            <div class="flex -space-x-2">${membersHtml}</div>
+                        </div>
+                    `;
+                    listEl.appendChild(card);
+                });
+
+                canvas.appendChild(colEl);
+            });
+
+            // Botón añadir lista
+            const addListBtn = document.createElement('div');
+            addListBtn.className = "w-[300px] shrink-0";
+            addListBtn.innerHTML = `
+                <button onclick="createList()" class="w-full h-[50px] bg-white/5 hover:bg-white/10 rounded-xl border border-dashed border-white/10 flex items-center justify-center text-gray-400 hover:text-white transition gap-2" aria-label="Añadir nueva lista">
+                    <i data-lucide="plus" class="w-5 h-5"></i> Añadir Lista
+                </button>
+            `;
+            canvas.appendChild(addListBtn);
+
+            setupDragAndDrop();
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 6. DRAG AND DROP (SORTABLEJS)
+        // ==========================================
+        function setupDragAndDrop() {
+            const boardEl = document.getElementById('boardCanvas');
+            if (!boardEl) return;
+
+            // Ordenar Columnas
+            new Sortable(boardEl, {
+                animation: 150,
+                handle: '.handle',
+                draggable: '.w-\\[300px\\]',
+                ghostClass: 'sortable-ghost',
+                onEnd: function (evt) {
+                    if (evt.item.tagName === 'BUTTON') return;
+
+                    const oldIndex = evt.oldIndex;
+                    const newIndex = evt.newIndex;
+
+                    const movedId = AppState.board.columnOrder.splice(oldIndex, 1)[0];
+                    AppState.board.columnOrder.splice(newIndex, 0, movedId);
+                    saveState();
+                }
+            });
+
+            // Ordenar Tareas
+            const lists = document.querySelectorAll('.task-list');
+            lists.forEach(list => {
+                new Sortable(list, {
+                    group: 'shared',
+                    animation: 150,
+                    ghostClass: 'sortable-ghost',
+                    dragClass: 'sortable-drag',
+                    delay: 100,
+                    delayOnTouchOnly: true,
+                    onEnd: function (evt) {
+                        const taskId = evt.item.dataset.id;
+                        const fromColId = evt.from.dataset.colId;
+                        const toColId = evt.to.dataset.colId;
+                        const newIndex = evt.newIndex;
+                        const oldIndex = evt.oldIndex;
+
+                        if (fromColId === toColId) {
+                            // Reordenar misma lista
+                            const col = AppState.board.columns[fromColId];
+                            const moved = col.taskIds.splice(oldIndex, 1)[0];
+                            col.taskIds.splice(newIndex, 0, moved);
+                        } else {
+                            // Mover a otra lista
+                            const fromCol = AppState.board.columns[fromColId];
+                            const toCol = AppState.board.columns[toColId];
+
+                            fromCol.taskIds = fromCol.taskIds.filter(id => id !== taskId);
+                            toCol.taskIds.splice(newIndex, 0, taskId);
+
+                            // Confetti si va a la última columna
+                            const lastColId = AppState.board.columnOrder[AppState.board.columnOrder.length - 1];
+                            if (toColId === lastColId) {
+                                confetti({
+                                    particleCount: 100,
+                                    spread: 70,
+                                    origin: { y: 0.6 },
+                                    colors: ['#7c3aed', '#06b6d4']
+                                });
+                                showToast('¡Tarea completada! 🎉', 'success');
+                            }
+                        }
+                        saveState();
+                    }
+                });
+            });
+        }
+
+        // ==========================================
+        // 7. FUNCIONES GLOBALES (ACCIONES)
+        // ==========================================
+        window.logout = function () {
+            if (confirm('¿Cerrar sesión?')) {
+                AppState.currentUser = null;
+                saveState();
+                initApp();
+            }
+        }
+
+        window.createList = function () {
+            const title = prompt("Nombre de la nueva lista:");
+            if (title && title.trim()) {
+                const id = 'c' + Date.now();
+                AppState.board.columns[id] = { id, title: title.trim(), taskIds: [] };
+                AppState.board.columnOrder.push(id);
+                saveState();
+                renderColumns();
+                showToast('Lista creada', 'success');
+            }
+        }
+
+        window.deleteColumn = function (id) {
+            const col = AppState.board.columns[id];
+            if (col.taskIds.length > 0) {
+                if (!confirm(`¿Eliminar lista "${col.title}" con ${col.taskIds.length} tarea(s)?`)) return;
+            }
+            delete AppState.board.columns[id];
+            AppState.board.columnOrder = AppState.board.columnOrder.filter(cid => cid !== id);
+            saveState();
+            renderColumns();
+            showToast('Lista eliminada', 'info');
+        }
+
+        window.addTask = function (colId) {
+            const title = prompt("Nombre de la tarea:");
+            if (title && title.trim()) {
+                const id = 't' + Date.now();
+                const task = {
+                    id,
+                    title: title.trim(),
+                    description: '',
+                    members: [AppState.currentUser.id],
+                    labels: [],
+                    checklist: [],
+                    attachments: [],
+                    dueDate: null
+                };
+                AppState.board.tasks[id] = task;
+                AppState.board.columns[colId].taskIds.push(id);
+                saveState();
+                renderColumns();
+                showToast('Tarea creada', 'success');
+            }
+        }
+
+        // ==========================================
+        // 8. MODAL DE DETALLES
+        // ==========================================
+        window.openCardModal = function (taskId) {
+            const task = AppState.board.tasks[taskId];
+            if (!task) return;
+
+            const modalLayer = document.getElementById('modal-layer');
+
+            const calculateProgress = (t) => {
+                if (!t.checklist || !t.checklist.length) return 0;
+                return Math.round((t.checklist.filter(c => c.isChecked).length / t.checklist.length) * 100);
+            };
+
+            const renderChecklist = () => (task.checklist || []).map((item, idx) => `
+                <div class="flex items-center gap-2 mb-2 group">
+                    <input type="checkbox" ${item.isChecked ? 'checked' : ''} onchange="window.toggleCheck('${taskId}', ${idx})" class="w-4 h-4 rounded bg-transparent border-gray-500 text-primary focus:ring-0 cursor-pointer">
+                    <span class="flex-1 text-sm ${item.isChecked ? 'line-through text-gray-500' : 'text-gray-300'}">${item.text}</span>
+                    <button onclick="window.deleteCheck('${taskId}', ${idx})" class="text-gray-600 hover:text-red-400 opacity-0 group-hover:opacity-100" aria-label="Eliminar item"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+            `).join('');
+
+            const renderLabels = () => (task.labels || []).map(l => {
+                const labelData = typeof l === 'string' ? AppState.board.labels.find(lb => lb.id === l) : l;
+                if (!labelData) return '';
+                return `<span class="${labelData.color} px-2 py-1 rounded text-xs font-bold text-white cursor-pointer hover:opacity-80" onclick="window.removeLabel('${taskId}', '${labelData.id}')" title="Click para remover">${labelData.text}</span>`;
+            }).join('');
+
+            modalLayer.innerHTML = `
+                <div class="fixed inset-0 z-50 flex items-center justify-center modal-overlay p-4" onclick="if(event.target === this) document.getElementById('modal-layer').innerHTML = ''">
+                    <div class="bg-[#0D0D12] border border-border rounded-xl w-full max-w-3xl h-[85vh] flex flex-col shadow-2xl animate-slide-up relative" onclick="event.stopPropagation()">
+                        <button onclick="document.getElementById('modal-layer').innerHTML = ''" class="absolute top-4 right-4 text-gray-400 hover:text-white" aria-label="Cerrar modal"><i data-lucide="x" class="w-6 h-6"></i></button>
+                        
+                        <div class="p-8 overflow-y-auto custom-scrollbar flex-1">
+                            <!-- Titulo -->
+                            <input value="${task.title}" onchange="AppState.board.tasks['${taskId}'].title = this.value; saveState(); renderColumns();" class="bg-transparent text-2xl font-bold text-white w-full focus:outline-none mb-4 focus:border-b border-primary" aria-label="Título de la tarea">
+                            
+                            <!-- Metadata -->
+                            <div class="flex flex-wrap gap-2 mb-6" id="modal-labels">
+                                ${renderLabels()}
+                                <div class="relative group">
+                                    <button class="bg-white/10 hover:bg-white/20 px-2 py-1 rounded text-xs text-gray-300 flex items-center gap-1" aria-label="Añadir etiqueta"><i data-lucide="plus" class="w-3 h-3"></i> Etiqueta</button>
+                                    <div class="hidden group-hover:block absolute top-full left-0 mt-2 bg-surface border border-border rounded p-2 w-40 z-20">
+                                        ${AppState.board.labels.map(l => `
+                                            <div onclick="window.addLabel('${taskId}', '${l.id}')" class="cursor-pointer p-1 hover:bg-white/10 text-xs text-white flex items-center gap-2">
+                                                <div class="w-3 h-3 rounded-full ${l.color}"></div> ${l.text}
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Descripción -->
+                            <div class="mb-8">
+                                <h3 class="text-sm font-bold text-gray-500 uppercase mb-2 flex items-center gap-2"><i data-lucide="align-left" class="w-4 h-4"></i> Descripción</h3>
+                                <textarea onchange="AppState.board.tasks['${taskId}'].description = this.value; saveState();" class="w-full bg-black/20 border border-border rounded-lg p-3 text-sm text-gray-200 min-h-[100px] focus:border-primary outline-none" placeholder="Añadir descripción..." aria-label="Descripción de la tarea">${task.description || ''}</textarea>
+                            </div>
+
+                            <!-- Checklist -->
+                            <div class="mb-8">
+                                <div class="flex items-center justify-between mb-2">
+                                    <h3 class="text-sm font-bold text-gray-500 uppercase flex items-center gap-2"><i data-lucide="check-square" class="w-4 h-4"></i> Checklist</h3>
+                                </div>
+                                <div class="w-full bg-gray-800 h-1.5 rounded-full mb-4 overflow-hidden">
+                                    <div id="progress-bar" class="bg-primary h-full transition-all duration-300" style="width: ${calculateProgress(task)}%" role="progressbar" aria-valuenow="${calculateProgress(task)}" aria-valuemin="0" aria-valuemax="100"></div>
+                                </div>
+                                <div id="modal-checklist">${renderChecklist()}</div>
+                                <input type="text" placeholder="Añadir elemento..." class="bg-transparent border-b border-border focus:border-primary w-full text-sm text-white py-1 outline-none mt-2" onkeydown="if(event.key === 'Enter' && this.value.trim()) { window.addCheck('${taskId}', this.value); this.value = ''; }" aria-label="Nuevo elemento de checklist">
+                            </div>
+
+                            <div class="border-t border-border pt-6 mt-8">
+                                <button onclick="window.deleteTask('${taskId}')" class="text-red-400 hover:text-red-300 text-sm flex items-center gap-2" aria-label="Eliminar tarea"><i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar Tarea</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        // --- Helpers del Modal ---
+        window.toggleCheck = function (taskId, idx) {
+            const task = AppState.board.tasks[taskId];
+            if (!task.checklist) task.checklist = [];
+            task.checklist[idx].isChecked = !task.checklist[idx].isChecked;
+            saveState();
+            window.openCardModal(taskId);
+        }
+
+        window.addCheck = function (taskId, text) {
+            if (!text.trim()) return;
+            const task = AppState.board.tasks[taskId];
+            if (!task.checklist) task.checklist = [];
+            task.checklist.push({ text: text.trim(), isChecked: false });
+            saveState();
+            window.openCardModal(taskId);
+        }
+
+        window.deleteCheck = function (taskId, idx) {
+            AppState.board.tasks[taskId].checklist.splice(idx, 1);
+            saveState();
+            window.openCardModal(taskId);
+        }
+
+        window.addLabel = function (taskId, labelId) {
+            const task = AppState.board.tasks[taskId];
+            if (!task.labels) task.labels = [];
+            const currentIds = task.labels.map(l => typeof l === 'string' ? l : l.id);
+            if (!currentIds.includes(labelId)) {
+                task.labels.push(labelId);
+                saveState();
+                window.openCardModal(taskId);
+                renderColumns();
+            }
+        }
+
+        window.removeLabel = function (taskId, labelId) {
+            const task = AppState.board.tasks[taskId];
+            task.labels = task.labels.filter(l => (typeof l === 'string' ? l : l.id) !== labelId);
+            saveState();
+            window.openCardModal(taskId);
+            renderColumns();
+        }
+
+        window.deleteTask = function (taskId) {
+            if (confirm('¿Borrar tarea permanentemente?')) {
+                Object.values(AppState.board.columns).forEach(col => {
+                    col.taskIds = col.taskIds.filter(id => id !== taskId);
+                });
+                delete AppState.board.tasks[taskId];
+                saveState();
+                document.getElementById('modal-layer').innerHTML = '';
+                renderColumns();
+                showToast('Tarea eliminada', 'info');
+            }
+        }
+
+        // ==========================================
+        // 9. SETTINGS & TIMER
+        // ==========================================
+        window.openSettings = function () {
+            const modalLayer = document.getElementById('modal-layer');
+            modalLayer.innerHTML = `
+                <div class="fixed inset-0 z-50 flex items-center justify-center modal-overlay p-4" onclick="if(event.target === this) document.getElementById('modal-layer').innerHTML = ''">
+                    <div class="bg-[#0D0D12] border border-border rounded-xl w-full max-w-md shadow-2xl animate-fade-in p-6" onclick="event.stopPropagation()">
+                        <div class="flex justify-between items-center mb-6">
+                            <h2 class="text-xl font-bold text-white">Ajustes</h2>
+                            <button onclick="document.getElementById('modal-layer').innerHTML = ''" aria-label="Cerrar"><i data-lucide="x" class="w-5 h-5 text-gray-400"></i></button>
+                        </div>
+                        
+                        <div class="space-y-4">
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 uppercase mb-1 block">Fecha del Evento</label>
+                                <input type="datetime-local" value="${AppState.board.eventTargetDate.slice(0, 16)}" onchange="window.updateDate(this.value)" class="w-full bg-black/30 border border-border rounded p-2 text-white [color-scheme:dark]" aria-label="Fecha objetivo del evento">
+                            </div>
+                            
+                            <hr class="border-border">
+                            
+                            <div>
+                                <h3 class="text-xs font-bold text-gray-500 uppercase mb-2">Usuarios Autorizados (${AppState.auth.users.length})</h3>
+                                <div class="max-h-40 overflow-y-auto custom-scrollbar space-y-2 mb-2">
+                                    ${AppState.auth.users.map(u => `
+                                        <div class="flex justify-between items-center bg-surface p-2 rounded text-sm">
+                                            <span class="text-white">${u.name}</span>
+                                            <button onclick="window.removeUser('${u.name}')" class="text-red-400 hover:text-red-300" aria-label="Eliminar usuario ${u.name}"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                                <div class="flex gap-2">
+                                    <input id="newUserName" placeholder="Nombre" class="bg-black/30 border border-border rounded p-1.5 text-xs text-white flex-1" aria-label="Nombre del nuevo usuario">
+                                    <input id="newUserKey" placeholder="Clave" type="password" class="bg-black/30 border border-border rounded p-1.5 text-xs text-white w-24" aria-label="Clave del nuevo usuario">
+                                    <button onclick="window.addUser()" class="bg-primary hover:bg-primary-hover px-3 rounded text-white" aria-label="Añadir usuario"><i data-lucide="plus" class="w-3 h-3"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        window.updateDate = function (val) {
+            AppState.board.eventTargetDate = new Date(val).toISOString();
+            saveState();
+            startTimer();
+            showToast('Fecha actualizada', 'success');
+        }
+
+        window.addUser = function () {
+            const name = document.getElementById('newUserName').value.trim();
+            const key = document.getElementById('newUserKey').value.trim();
+            if (name && key) {
+                if (AppState.auth.users.find(u => u.name === name)) {
+                    showToast('Usuario ya existe', 'error');
+                    return;
+                }
+                AppState.auth.users.push({ name, accessKey: key });
+                saveState();
+                window.openSettings();
+                showToast(`Usuario ${name} añadido`, 'success');
+            } else {
+                showToast('Complete todos los campos', 'error');
+            }
+        }
+
+        window.removeUser = function (name) {
+            if (confirm(`¿Eliminar usuario "${name}"?`)) {
+                AppState.auth.users = AppState.auth.users.filter(u => u.name !== name);
+                saveState();
+                window.openSettings();
+                showToast('Usuario eliminado', 'info');
+            }
+        }
+
+        let timerInterval;
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            const el = document.getElementById('countdown');
+            if (!el) return;
+
+            const update = () => {
+                const target = new Date(AppState.board.eventTargetDate).getTime();
+                const now = new Date().getTime();
+                const diff = target - now;
+
+                if (diff <= 0) {
+                    el.innerHTML = "FINALIZADO";
+                    el.className = "text-xs font-bold text-red-500";
+                    return;
+                }
+
+                const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+                const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+
+                el.innerHTML = `<span class="text-accent">${d}d</span> ${h}h ${m}m`;
+            }
+            update();
+            timerInterval = setInterval(update, 60000);
+        }
+
+        // ==========================================
+        // 10. INICIALIZACIÓN
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', initApp);
+
+    </script>
+</body>
+
+</html>

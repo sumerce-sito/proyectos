@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskFlow</title>
+    
+    <!-- LIBRERÍAS EXTERNAS (CDNs Estables) -->
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SortableJS (Drag & Drop) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+    <!-- CONFIGURACIÓN TAILWIND & ESTILOS CUSTOM -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        background: '#09090b',
+                        surface: '#18181b',
+                        border: '#27272a',
+                        primary: { DEFAULT: '#7c3aed', hover: '#6d28d9', light: '#a78bfa' },
+                        accent: { DEFAULT: '#06b6d4', hover: '#0891b2' }
+                    },
+                    animation: {
+                        'blob': 'blob 7s infinite',
+                        'fade-in': 'fadeIn 0.3s ease-out',
+                        'slide-up': 'slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
+                        'pop': 'pop 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+                    },
+                    keyframes: {
+                        blob: {
+                            '0%': { transform: 'translate(0px, 0px) scale(1)' },
+                            '33%': { transform: 'translate(30px, -50px) scale(1.1)' },
+                            '66%': { transform: 'translate(-20px, 20px) scale(0.9)' },
+                            '100%': { transform: 'translate(0px, 0px) scale(1)' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { opacity: '0', transform: 'translateY(20px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        },
+                        pop: {
+                            '0%': { opacity: '0', transform: 'scale(0.9)' },
+                            '100%': { opacity: '1', transform: 'scale(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { background-color: #09090b; color: #e2e8f0; overflow: hidden; }
+        
+        /* Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar { height: 8px; width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #7c3aed; }
+
+        /* Efectos Visuales */
+        .glass-panel {
+            background: rgba(24, 24, 27, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(4px);
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        /* Drag & Drop Styles */
+        .sortable-ghost { opacity: 0.3; background: #2e2e3a; border: 2px dashed #7c3aed; }
+        .sortable-drag { cursor: grabbing; opacity: 1 !important; background: #18181b; border: 1px solid #7c3aed; transform: rotate(2deg) scale(1.02); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5); z-index: 9999; }
+
+        /* Toast Notifications */
+        .toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 10000; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+        .toast { pointer-events: auto; background: #18181b; border: 1px solid #27272a; color: white; padding: 12px 16px; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.5); display: flex; align-items: center; gap: 12px; min-width: 300px; animation: slideInRight 0.3s forwards; }
+        @keyframes slideInRight { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .toast-success { border-left: 4px solid #10b981; }
+        .toast-error { border-left: 4px solid #ef4444; }
+        .toast-info { border-left: 4px solid #06b6d4; }
+    </style>
+
+<link rel="stylesheet" href="/index.css">
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@^19.2.3",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "react/": "https://esm.sh/react@^19.2.3/",
+    "lucide-react": "https://esm.sh/lucide-react@^0.561.0",
+    "date-fns": "https://esm.sh/date-fns@^4.1.0",
+    "@dnd-kit/sortable": "https://esm.sh/@dnd-kit/sortable@^10.0.0",
+    "@dnd-kit/utilities": "https://esm.sh/@dnd-kit/utilities@^3.2.2",
+    "@dnd-kit/core": "https://esm.sh/@dnd-kit/core@^6.3.1",
+    "canvas-confetti": "https://esm.sh/canvas-confetti@^1.9.4",
+    "react-dom": "https://esm.sh/react-dom@^19.2.3"
+  }
+}
+</script>
+  <script type="module" crossorigin src="/assets/index-ClJZ-197.js"></script>
+</head>
+<body>
+
+    <!-- FONDO ANIMADO -->
+    <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+        <div class="absolute top-0 left-0 w-[500px] h-[500px] bg-primary/10 rounded-full mix-blend-screen filter blur-[120px] animate-blob"></div>
+        <div class="absolute top-0 right-0 w-[500px] h-[500px] bg-accent/10 rounded-full mix-blend-screen filter blur-[120px] animate-blob animation-delay-2000"></div>
+        <div class="absolute -bottom-32 left-20 w-[500px] h-[500px] bg-pink-600/10 rounded-full mix-blend-screen filter blur-[120px] animate-blob animation-delay-4000"></div>
+    </div>
+
+    <!-- CONTENEDOR PRINCIPAL -->
+    <div id="app" class="relative z-10 h-screen w-screen flex flex-col">
+        <!-- El contenido se inyecta aquí con JS -->
+    </div>
+
+    <!-- CAPA DE MODALES Y TOASTS -->
+    <div id="modal-layer"></div>
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- LÓGICA DE LA APLICACIÓN -->
+    <script>
+        // ==========================================
+        // 1. GESTIÓN DE ESTADO (DATA STORE)
+        // ==========================================
+        const DEFAULT_USERS = [
+            { id: 'u1', name: 'Alex Rivera', initials: 'AR', avatar: '' },
+            { id: 'u2', name: 'Sarah Chen', initials: 'SC', avatar: '' },
+            { id: 'u3', name: 'Mike Johnson', initials: 'MJ', avatar: '' },
+        ];
+
+        const DEFAULT_LABELS = [
+            { id: 'l1', color: 'bg-indigo-600', text: 'Backend' },
+            { id: 'l2', color: 'bg-cyan-600', text: 'Frontend' },
+            { id: 'l3', color: 'bg-rose-600', text: 'Error' },
+            { id: 'l4', color: 'bg-purple-600', text: 'Urgente' },
+        ];
+
+        const INITIAL_DATA = {
+            tasks: {
+                't1': { id: 't1', title: 'Definir MVP', description: 'Características clave.', members: ['u1'], labels: ['l4'], checklist: [], attachments: [], dueDate: new Date(Date.now() + 86400000).toISOString() },
+                't2': { id: 't2', title: 'Configurar Repo', description: '', members: ['u2'], labels: ['l1'], checklist: [], attachments: [] },
+                't3': { id: 't3', title: 'Diseño UI', description: '', members: ['u1'], labels: ['l2'], checklist: [], attachments: [] }
+            },
+            columns: {
+                'c1': { id: 'c1', title: 'Por hacer', taskIds: ['t1', 't2'] },
+                'c2': { id: 'c2', title: 'En proceso', taskIds: ['t3'] },
+                'c3': { id: 'c3', title: 'Listo', taskIds: [] }
+            },
+            columnOrder: ['c1', 'c2', 'c3'],
+            eventTargetDate: new Date(Date.now() + 86400000 * 7).toISOString(),
+            users: [...DEFAULT_USERS],
+            labels: [...DEFAULT_LABELS]
+        };
+
+        let AppState = {
+            currentUser: JSON.parse(localStorage.getItem('tf_user')) || null,
+            auth: JSON.parse(localStorage.getItem('tf_auth')) || { admin: null, users: [] },
+            board: JSON.parse(localStorage.getItem('tf_data')) || INITIAL_DATA,
+            config: JSON.parse(localStorage.getItem('tf_config')) || { storage: 'local', gdrive: { url: '', token: '' } },
+            searchQuery: ''
+        };
+
+        // Migración simple si faltan datos
+        if(!AppState.board.users || AppState.board.users.length === 0) AppState.board.users = [...DEFAULT_USERS];
+
+        function saveState() {
+            localStorage.setItem('tf_data', JSON.stringify(AppState.board));
+            localStorage.setItem('tf_auth', JSON.stringify(AppState.auth));
+            localStorage.setItem('tf_config', JSON.stringify(AppState.config));
+            if (AppState.currentUser) localStorage.setItem('tf_user', JSON.stringify(AppState.currentUser));
+            else localStorage.removeItem('tf_user');
+        }
+
+        // ==========================================
+        // 2. SISTEMA DE TOASTS (NOTIFICACIONES)
+        // ==========================================
+        window.showToast = function(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            
+            let icon = 'info';
+            let colorClass = 'toast-info';
+            if(type === 'success') { icon = 'check-circle'; colorClass = 'toast-success'; }
+            if(type === 'error') { icon = 'alert-triangle'; colorClass = 'toast-error'; }
+
+            el.className = `toast ${colorClass}`;
+            el.innerHTML = `
+                <i data-lucide="${icon}" class="w-5 h-5 ${type === 'success' ? 'text-green-400' : (type === 'error' ? 'text-red-400' : 'text-blue-400')}"></i>
+                <div class="flex-1 text-sm font-medium">${message}</div>
+            `;
+            
+            container.appendChild(el);
+            lucide.createIcons();
+            
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateX(100%)';
+                el.style.transition = 'all 0.3s';
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        // ==========================================
+        // 3. RENDERIZADO PRINCIPAL
+        // ==========================================
+        function initApp() {
+            try {
+                const app = document.getElementById('app');
+                app.innerHTML = ''; // Limpiar
+
+                if (!AppState.currentUser) {
+                    renderLogin(app);
+                } else {
+                    renderBoard(app);
+                }
+                lucide.createIcons();
+            } catch (error) {
+                console.error("Error crítico:", error);
+                document.body.innerHTML = `<div class="p-10 text-white"><h1>Error Crítico</h1><p>${error.message}</p><button onclick="localStorage.clear(); location.reload();" class="bg-red-600 p-2 rounded mt-4">Resetear App</button></div>`;
+            }
+        }
+
+        // ==========================================
+        // 4. PANTALLA DE LOGIN
+        // ==========================================
+        function renderLogin(container) {
+            const isFirstRun = AppState.auth.admin === null;
+            container.innerHTML = `
+                <div class="h-full w-full flex items-center justify-center relative">
+                    <div class="z-10 w-full max-w-md p-8 animate-fade-in">
+                        <div class="text-center mb-8">
+                            <div class="w-20 h-20 mx-auto bg-gradient-to-br from-primary to-primary-hover rounded-2xl flex items-center justify-center text-white shadow-2xl shadow-primary/30 mb-6 rotate-3">
+                                <i data-lucide="layers" class="w-10 h-10"></i>
+                            </div>
+                            <h1 class="text-4xl font-bold text-white mb-2 tracking-tight">${isFirstRun ? 'Configurar TaskFlow' : 'Bienvenido'}</h1>
+                            <p class="text-gray-400">${isFirstRun ? 'Crea la cuenta maestra.' : 'Ingresa tus credenciales.'}</p>
+                        </div>
+                        <form onsubmit="handleLoginSubmit(event)" class="glass-panel p-8 rounded-2xl shadow-2xl space-y-5">
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 uppercase mb-1 block">Usuario</label>
+                                <input type="text" id="loginName" class="w-full bg-black/30 border border-border rounded-xl px-4 py-3 text-white focus:border-primary outline-none transition-colors" placeholder="${isFirstRun ? 'Admin' : 'Tu nombre'}" required>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 uppercase mb-1 block">Clave</label>
+                                <input type="password" id="loginKey" class="w-full bg-black/30 border border-border rounded-xl px-4 py-3 text-white focus:border-primary outline-none transition-colors" placeholder="******" required>
+                            </div>
+                            <button type="submit" class="w-full bg-white hover:bg-gray-200 text-black font-bold py-3.5 rounded-xl transition-transform hover:scale-[1.02] shadow-lg mt-2">
+                                ${isFirstRun ? 'Crear y Entrar' : 'Entrar'}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.handleLoginSubmit = function(e) {
+            e.preventDefault();
+            const name = document.getElementById('loginName').value.trim();
+            const key = document.getElementById('loginKey').value.trim();
+            
+            if(AppState.auth.admin === null) {
+                // Setup
+                AppState.auth.admin = { name, key };
+                AppState.currentUser = { id: 'admin', name, initials: name.substring(0,2).toUpperCase(), isAdmin: true };
+                // Ensure admin user exists in board
+                if(!AppState.board.users.find(u => u.id === 'admin')) AppState.board.users.push(AppState.currentUser);
+                saveState();
+                initApp();
+                showToast('¡Bienvenido Admin!', 'success');
+            } else {
+                // Login
+                if(AppState.auth.admin.name === name && AppState.auth.admin.key === key) {
+                    AppState.currentUser = { id: 'admin', name, initials: name.substring(0,2).toUpperCase(), isAdmin: true };
+                     if(!AppState.board.users.find(u => u.id === 'admin')) AppState.board.users.push(AppState.currentUser);
+                    saveState();
+                    initApp();
+                } else {
+                    const user = AppState.auth.users.find(u => u.name === name && u.accessKey === key);
+                    if(user) {
+                        const uid = 'u-' + name.replace(/\s+/g, '').toLowerCase();
+                        let boardUser = AppState.board.users.find(u => u.id === uid);
+                        if(!boardUser) {
+                             boardUser = { id: uid, name, initials: name.substring(0,2).toUpperCase(), isAdmin: false };
+                             AppState.board.users.push(boardUser);
+                        }
+                        AppState.currentUser = boardUser;
+                        saveState();
+                        initApp();
+                    } else {
+                        showToast('Credenciales incorrectas', 'error');
+                    }
+                }
+            }
+        }
+
+        // ==========================================
+        // 5. TABLERO (BOARD)
+        // ==========================================
+        function renderBoard(container) {
+            // Navbar
+            container.innerHTML = `
+                <nav class="h-16 bg-[#09090b]/90 backdrop-blur border-b border-border flex items-center justify-between px-6 shrink-0 z-40">
+                    <div class="flex items-center gap-4">
+                        <div class="flex items-center gap-2 font-bold text-xl text-white">
+                            <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center shadow-lg shadow-primary/20"><i data-lucide="layers" class="w-5 h-5 text-white"></i></div>
+                            TaskFlow
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <div class="relative hidden md:block">
+                            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-2.5 text-gray-500"></i>
+                            <input type="text" id="searchInput" placeholder="Buscar..." class="bg-surface pl-9 pr-3 py-2 rounded-lg text-sm text-white border border-border focus:border-accent outline-none w-64">
+                        </div>
+                        <div class="flex items-center gap-3 pl-3 border-l border-border">
+                            <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-primary to-accent flex items-center justify-center text-xs font-bold text-white border-2 border-surface" title="${AppState.currentUser.name}">${AppState.currentUser.initials}</div>
+                            <button onclick="logout()" class="text-gray-400 hover:text-white"><i data-lucide="log-out" class="w-5 h-5"></i></button>
+                        </div>
+                    </div>
+                </nav>
+
+                <div class="h-14 bg-surface/30 border-b border-border flex items-center justify-between px-6 shrink-0">
+                    <div class="flex items-center gap-4">
+                        <h2 class="text-white font-bold flex items-center gap-2"><i data-lucide="briefcase" class="w-4 h-4 text-gray-500"></i> Tablero Principal</h2>
+                        <div class="h-6 w-px bg-border"></div>
+                        <div id="countdown" class="text-xs font-mono text-gray-400">Calculando...</div>
+                    </div>
+                    ${AppState.currentUser.isAdmin ? `<button onclick="openSettings()" class="text-xs bg-surface border border-border hover:bg-white/5 text-white px-3 py-1.5 rounded flex items-center gap-2 transition"><i data-lucide="settings" class="w-3 h-3"></i> Ajustes</button>` : ''}
+                </div>
+
+                <div id="boardCanvas" class="flex-1 overflow-x-auto p-6 flex gap-6 align-start custom-scrollbar">
+                    <!-- Columnas se renderizan aquí -->
+                </div>
+            `;
+
+            renderColumns();
+            startTimer();
+
+            // Search listener
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                AppState.searchQuery = e.target.value.toLowerCase();
+                renderColumns(); // Re-render tasks
+            });
+        }
+
+        function renderColumns() {
+            const canvas = document.getElementById('boardCanvas');
+            if(!canvas) return;
+            canvas.innerHTML = '';
+
+            AppState.board.columnOrder.forEach(colId => {
+                const col = AppState.board.columns[colId];
+                const colEl = document.createElement('div');
+                colEl.className = "w-[300px] shrink-0 flex flex-col max-h-full";
+                colEl.dataset.id = colId;
+                
+                colEl.innerHTML = `
+                    <div class="glass-panel rounded-xl flex flex-col h-full shadow-xl max-h-[calc(100vh-180px)]">
+                        <div class="p-3 flex items-center justify-between border-b border-white/5 handle cursor-grab">
+                            <h3 class="font-bold text-gray-200 text-sm pl-1">${col.title} <span class="ml-2 text-[10px] bg-white/10 px-2 py-0.5 rounded-full text-gray-400">${col.taskIds.length}</span></h3>
+                            ${AppState.currentUser.isAdmin ? `<button onclick="deleteColumn('${colId}')" class="text-gray-600 hover:text-rose-400 p-1"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button>` : ''}
+                        </div>
+                        <div class="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar task-list min-h-[50px]" id="list-${colId}" data-col-id="${colId}">
+                            <!-- Tareas aquí -->
+                        </div>
+                        <div class="p-3 pt-0 mt-auto">
+                            <button onclick="addTask('${colId}')" class="w-full flex items-center justify-center gap-2 text-gray-400 hover:text-white hover:bg-white/5 p-2 rounded-lg text-sm border border-dashed border-border hover:border-primary/50 transition mt-2"><i data-lucide="plus" class="w-4 h-4"></i> Añadir</button>
+                        </div>
+                    </div>
+                `;
+
+                const listEl = colEl.querySelector('.task-list');
+                
+                col.taskIds.forEach(taskId => {
+                    const task = AppState.board.tasks[taskId];
+                    if(!task) return;
+                    if(AppState.searchQuery && !task.title.toLowerCase().includes(AppState.searchQuery)) return;
+
+                    const card = document.createElement('div');
+                    card.className = "bg-[#202024] p-3 rounded-lg border border-[#2e2e34] hover:border-primary/50 cursor-pointer shadow-sm group relative animate-pop select-none";
+                    card.dataset.id = taskId;
+                    card.onclick = () => openCardModal(taskId);
+                    
+                    // Labels
+                    const labelsHtml = task.labels.map(l => {
+                        const labelData = typeof l === 'string' ? AppState.board.labels.find(lb => lb.id === l) : l;
+                        return labelData ? `<span class="${labelData.color} h-1.5 w-8 rounded-full block"></span>` : '';
+                    }).join('');
+
+                    // Members
+                    const membersHtml = task.members.map(m => {
+                         const u = AppState.board.users.find(user => user.id === (m.id || m));
+                         return u ? `<div class="w-6 h-6 rounded-full bg-surface border border-border flex items-center justify-center text-[9px] text-white font-bold">${u.initials}</div>` : '';
+                    }).join('');
+
+                    card.innerHTML = `
+                        <div class="flex gap-1 mb-2">${labelsHtml}</div>
+                        <div class="text-sm font-medium text-gray-100 mb-3">${task.title}</div>
+                        <div class="flex items-center justify-between border-t border-white/5 pt-2">
+                            <div class="flex gap-2 text-gray-500">
+                                ${task.description ? '<i data-lucide="align-left" class="w-3.5 h-3.5"></i>' : ''}
+                                ${task.attachments.length ? '<i data-lucide="paperclip" class="w-3.5 h-3.5"></i>' : ''}
+                                ${task.checklist.length ? `<span class="text-xs flex items-center gap-0.5"><i data-lucide="check-square" class="w-3.5 h-3.5"></i> ${task.checklist.filter(c=>c.isChecked).length}/${task.checklist.length}</span>` : ''}
+                            </div>
+                            <div class="flex -space-x-2">${membersHtml}</div>
+                        </div>
+                    `;
+                    listEl.appendChild(card);
+                });
+
+                canvas.appendChild(colEl);
+            });
+
+            // Botón añadir lista (solo escritorio si hay espacio)
+            const addListBtn = document.createElement('div');
+            addListBtn.className = "w-[300px] shrink-0";
+            addListBtn.innerHTML = `
+                <button onclick="createList()" class="w-full h-[50px] bg-white/5 hover:bg-white/10 rounded-xl border border-dashed border-white/10 flex items-center justify-center text-gray-400 hover:text-white transition gap-2">
+                    <i data-lucide="plus" class="w-5 h-5"></i> Añadir Lista
+                </button>
+            `;
+            canvas.appendChild(addListBtn);
+
+            setupDragAndDrop();
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 6. DRAG AND DROP (SORTABLEJS)
+        // ==========================================
+        function setupDragAndDrop() {
+            const boardEl = document.getElementById('boardCanvas');
+            if(!boardEl) return;
+
+            // Ordenar Columnas
+            new Sortable(boardEl, {
+                animation: 150,
+                handle: '.handle',
+                draggable: '.w-\\[300px\\]', // Targets column wrapper
+                ghostClass: 'sortable-ghost',
+                onEnd: function (evt) {
+                    // Ignora el botón de añadir lista
+                    if(evt.item.tagName === 'BUTTON') return;
+                    
+                    const itemEl = evt.item;
+                    const oldIndex = evt.oldIndex;
+                    const newIndex = evt.newIndex;
+                    
+                    // Ajuste simple: removemos y insertamos en array
+                    const movedId = AppState.board.columnOrder.splice(oldIndex, 1)[0];
+                    AppState.board.columnOrder.splice(newIndex, 0, movedId);
+                    saveState();
+                }
+            });
+
+            // Ordenar Tareas
+            const lists = document.querySelectorAll('.task-list');
+            lists.forEach(list => {
+                new Sortable(list, {
+                    group: 'shared', // Permite mover entre columnas
+                    animation: 150,
+                    ghostClass: 'sortable-ghost',
+                    dragClass: 'sortable-drag',
+                    delay: 100, // Previene drag accidental en movil
+                    delayOnTouchOnly: true,
+                    onEnd: function (evt) {
+                        const taskId = evt.item.dataset.id;
+                        const fromColId = evt.from.dataset.colId;
+                        const toColId = evt.to.dataset.colId;
+                        const newIndex = evt.newIndex;
+                        const oldIndex = evt.oldIndex;
+
+                        if (fromColId === toColId) {
+                            // Reordenar misma lista
+                            const col = AppState.board.columns[fromColId];
+                            const moved = col.taskIds.splice(oldIndex, 1)[0];
+                            col.taskIds.splice(newIndex, 0, moved);
+                        } else {
+                            // Mover a otra lista
+                            const fromCol = AppState.board.columns[fromColId];
+                            const toCol = AppState.board.columns[toColId];
+                            
+                            // Quitar de origen
+                            fromCol.taskIds = fromCol.taskIds.filter(id => id !== taskId);
+                            // Poner en destino
+                            toCol.taskIds.splice(newIndex, 0, taskId);
+
+                            // Efecto Confetti si va a la última columna
+                            const lastColId = AppState.board.columnOrder[AppState.board.columnOrder.length - 1];
+                            if (toColId === lastColId) {
+                                confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 }, colors: ['#7c3aed', '#06b6d4'] });
+                                showToast('¡Tarea completada!', 'success');
+                            }
+                        }
+                        saveState();
+                    }
+                });
+            });
+        }
+
+        // ==========================================
+        // 7. FUNCIONES GLOBALES (ACCIONES)
+        // ==========================================
+        window.logout = function() {
+            if(confirm('¿Cerrar sesión?')) {
+                AppState.currentUser = null;
+                saveState();
+                initApp();
+            }
+        }
+
+        window.createList = function() {
+            const title = prompt("Nombre de la lista:");
+            if(title) {
+                const id = 'c' + Date.now();
+                AppState.board.columns[id] = { id, title, taskIds: [] };
+                AppState.board.columnOrder.push(id);
+                saveState();
+                renderColumns();
+            }
+        }
+
+        window.deleteColumn = function(id) {
+            if(confirm('¿Eliminar lista?')) {
+                delete AppState.board.columns[id];
+                AppState.board.columnOrder = AppState.board.columnOrder.filter(cid => cid !== id);
+                saveState();
+                renderColumns();
+            }
+        }
+
+        window.addTask = function(colId) {
+            const title = prompt("Nombre de la tarea:");
+            if(title) {
+                const id = 't' + Date.now();
+                const task = {
+                    id,
+                    title,
+                    description: '',
+                    members: [AppState.currentUser.id],
+                    labels: [],
+                    checklist: [],
+                    attachments: [],
+                    dueDate: null
+                };
+                AppState.board.tasks[id] = task;
+                AppState.board.columns[colId].taskIds.push(id);
+                saveState();
+                renderColumns();
+                showToast('Tarea creada');
+            }
+        }
+
+        // ==========================================
+        // 8. MODAL DE DETALLES
+        // ==========================================
+        window.openCardModal = function(taskId) {
+            const task = AppState.board.tasks[taskId];
+            const modalLayer = document.getElementById('modal-layer');
+            
+            // Función interna para guardar cambios en tiempo real
+            const updateTask = () => {
+                saveState();
+                // Actualizar UI del modal si es necesario
+                document.getElementById('progress-bar').style.width = calculateProgress(task) + '%';
+                // Actualizar tablero de fondo
+                renderColumns();
+            };
+
+            const calculateProgress = (t) => {
+                if(!t.checklist.length) return 0;
+                return Math.round((t.checklist.filter(c => c.isChecked).length / t.checklist.length) * 100);
+            };
+
+            const renderChecklist = () => task.checklist.map((item, idx) => `
+                <div class="flex items-center gap-2 mb-2 group">
+                    <input type="checkbox" ${item.isChecked ? 'checked' : ''} onchange="window.toggleCheck('${taskId}', ${idx})" class="w-4 h-4 rounded bg-transparent border-gray-500 text-primary focus:ring-0">
+                    <span class="flex-1 text-sm ${item.isChecked ? 'line-through text-gray-500' : 'text-gray-300'}">${item.text}</span>
+                    <button onclick="window.deleteCheck('${taskId}', ${idx})" class="text-gray-600 hover:text-red-400 opacity-0 group-hover:opacity-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+            `).join('');
+
+            const renderLabels = () => task.labels.map(l => {
+                const labelData = typeof l === 'string' ? AppState.board.labels.find(lb => lb.id === l) : l;
+                if(!labelData) return '';
+                return `<span class="${labelData.color} px-2 py-1 rounded text-xs font-bold text-white cursor-pointer hover:opacity-80" onclick="window.removeLabel('${taskId}', '${labelData.id}')">${labelData.text}</span>`;
+            }).join('');
+
+            modalLayer.innerHTML = `
+                <div class="fixed inset-0 z-50 flex items-center justify-center modal-overlay p-4">
+                    <div class="bg-[#0D0D12] border border-border rounded-xl w-full max-w-3xl h-[85vh] flex flex-col shadow-2xl animate-slide-up relative">
+                        <button onclick="document.getElementById('modal-layer').innerHTML = ''" class="absolute top-4 right-4 text-gray-400 hover:text-white"><i data-lucide="x" class="w-6 h-6"></i></button>
+                        
+                        <div class="p-8 overflow-y-auto custom-scrollbar flex-1">
+                            <!-- Titulo -->
+                            <input value="${task.title}" onchange="AppState.board.tasks['${taskId}'].title = this.value; saveState(); renderColumns();" class="bg-transparent text-2xl font-bold text-white w-full focus:outline-none mb-4 focus:border-b border-primary">
+                            
+                            <!-- Metadata -->
+                            <div class="flex flex-wrap gap-2 mb-6" id="modal-labels">
+                                ${renderLabels()}
+                                <div class="relative group">
+                                    <button class="bg-white/10 hover:bg-white/20 px-2 py-1 rounded text-xs text-gray-300 flex items-center gap-1"><i data-lucide="plus" class="w-3 h-3"></i> Etiqueta</button>
+                                    <div class="hidden group-hover:block absolute top-full left-0 mt-2 bg-surface border border-border rounded p-2 w-40 z-20">
+                                        ${AppState.board.labels.map(l => `
+                                            <div onclick="window.addLabel('${taskId}', '${l.id}')" class="cursor-pointer p-1 hover:bg-white/10 text-xs text-white flex items-center gap-2">
+                                                <div class="w-3 h-3 rounded-full ${l.color}"></div> ${l.text}
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Descripción -->
+                            <div class="mb-8">
+                                <h3 class="text-sm font-bold text-gray-500 uppercase mb-2 flex items-center gap-2"><i data-lucide="align-left" class="w-4 h-4"></i> Descripción</h3>
+                                <textarea onchange="AppState.board.tasks['${taskId}'].description = this.value; saveState();" class="w-full bg-black/20 border border-border rounded-lg p-3 text-sm text-gray-200 min-h-[100px] focus:border-primary outline-none" placeholder="Añadir descripción...">${task.description || ''}</textarea>
+                            </div>
+
+                            <!-- Checklist -->
+                            <div class="mb-8">
+                                <div class="flex items-center justify-between mb-2">
+                                    <h3 class="text-sm font-bold text-gray-500 uppercase flex items-center gap-2"><i data-lucide="check-square" class="w-4 h-4"></i> Checklist</h3>
+                                </div>
+                                <div class="w-full bg-gray-800 h-1.5 rounded-full mb-4 overflow-hidden">
+                                    <div id="progress-bar" class="bg-primary h-full transition-all duration-300" style="width: ${calculateProgress(task)}%"></div>
+                                </div>
+                                <div id="modal-checklist">${renderChecklist()}</div>
+                                <input type="text" placeholder="Añadir elemento..." class="bg-transparent border-b border-border focus:border-primary w-full text-sm text-white py-1 outline-none mt-2" onkeydown="if(event.key === 'Enter') { window.addCheck('${taskId}', this.value); this.value = ''; }">
+                            </div>
+
+                            <div class="border-t border-border pt-6 mt-8">
+                                <button onclick="window.deleteTask('${taskId}')" class="text-red-400 hover:text-red-300 text-sm flex items-center gap-2"><i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar Tarea</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        // --- Helpers del Modal ---
+        window.toggleCheck = function(taskId, idx) {
+            const task = AppState.board.tasks[taskId];
+            task.checklist[idx].isChecked = !task.checklist[idx].isChecked;
+            saveState();
+            // Re-abrir modal para actualizar (manera simple de re-renderizar)
+            window.openCardModal(taskId);
+        }
+        
+        window.addCheck = function(taskId, text) {
+            if(!text.trim()) return;
+            AppState.board.tasks[taskId].checklist.push({text, isChecked: false});
+            saveState();
+            window.openCardModal(taskId);
+        }
+
+        window.deleteCheck = function(taskId, idx) {
+            AppState.board.tasks[taskId].checklist.splice(idx, 1);
+            saveState();
+            window.openCardModal(taskId);
+        }
+
+        window.addLabel = function(taskId, labelId) {
+            const task = AppState.board.tasks[taskId];
+            // Asegurar que guardamos IDs
+            const currentIds = task.labels.map(l => typeof l === 'string' ? l : l.id);
+            if(!currentIds.includes(labelId)) {
+                task.labels.push(labelId); // Guardar solo ID para consistencia
+                saveState();
+                window.openCardModal(taskId);
+                renderColumns();
+            }
+        }
+
+        window.removeLabel = function(taskId, labelId) {
+            const task = AppState.board.tasks[taskId];
+            task.labels = task.labels.filter(l => (typeof l === 'string' ? l : l.id) !== labelId);
+            saveState();
+            window.openCardModal(taskId);
+            renderColumns();
+        }
+
+        window.deleteTask = function(taskId) {
+            if(confirm('¿Borrar tarea permanentemente?')) {
+                // Borrar de columnas
+                Object.values(AppState.board.columns).forEach(col => {
+                    col.taskIds = col.taskIds.filter(id => id !== taskId);
+                });
+                // Borrar objeto
+                delete AppState.board.tasks[taskId];
+                saveState();
+                document.getElementById('modal-layer').innerHTML = ''; // Cerrar modal
+                renderColumns();
+                showToast('Tarea eliminada', 'info');
+            }
+        }
+
+        // ==========================================
+        // 9. SETTINGS & TIMER
+        // ==========================================
+        window.openSettings = function() {
+            const modalLayer = document.getElementById('modal-layer');
+            modalLayer.innerHTML = `
+                <div class="fixed inset-0 z-50 flex items-center justify-center modal-overlay p-4">
+                    <div class="bg-[#0D0D12] border border-border rounded-xl w-full max-w-md shadow-2xl animate-fade-in p-6">
+                        <div class="flex justify-between items-center mb-6">
+                            <h2 class="text-xl font-bold text-white">Ajustes</h2>
+                            <button onclick="document.getElementById('modal-layer').innerHTML = ''"><i data-lucide="x" class="w-5 h-5 text-gray-400"></i></button>
+                        </div>
+                        
+                        <div class="space-y-4">
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 uppercase mb-1 block">Fecha Evento</label>
+                                <input type="datetime-local" value="${AppState.board.eventTargetDate.slice(0,16)}" onchange="window.updateDate(this.value)" class="w-full bg-black/30 border border-border rounded p-2 text-white [color-scheme:dark]">
+                            </div>
+                            
+                            <hr class="border-border">
+                            
+                            <div>
+                                <h3 class="text-xs font-bold text-gray-500 uppercase mb-2">Usuarios ({AppState.auth.users.length})</h3>
+                                <div class="max-h-40 overflow-y-auto custom-scrollbar space-y-2 mb-2">
+                                    ${AppState.auth.users.map(u => `
+                                        <div class="flex justify-between items-center bg-surface p-2 rounded text-sm">
+                                            <span class="text-white">${u.name}</span>
+                                            <button onclick="window.removeUser('${u.name}')" class="text-red-400"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                                <div class="flex gap-2">
+                                    <input id="newUserName" placeholder="Nombre" class="bg-black/30 border border-border rounded p-1.5 text-xs text-white flex-1">
+                                    <input id="newUserKey" placeholder="Clave" class="bg-black/30 border border-border rounded p-1.5 text-xs text-white w-20">
+                                    <button onclick="window.addUser()" class="bg-primary px-2 rounded text-white"><i data-lucide="plus" class="w-3 h-3"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        window.updateDate = function(val) {
+            AppState.board.eventTargetDate = new Date(val).toISOString();
+            saveState();
+            startTimer();
+        }
+
+        window.addUser = function() {
+            const name = document.getElementById('newUserName').value;
+            const key = document.getElementById('newUserKey').value;
+            if(name && key) {
+                AppState.auth.users.push({ name, accessKey: key });
+                saveState();
+                window.openSettings(); // Reload settings
+                showToast(`Usuario ${name} añadido`);
+            }
+        }
+
+        window.removeUser = function(name) {
+            AppState.auth.users = AppState.auth.users.filter(u => u.name !== name);
+            saveState();
+            window.openSettings();
+        }
+
+        let timerInterval;
+        function startTimer() {
+            if(timerInterval) clearInterval(timerInterval);
+            const el = document.getElementById('countdown');
+            if(!el) return;
+
+            const update = () => {
+                const target = new Date(AppState.board.eventTargetDate).getTime();
+                const now = new Date().getTime();
+                const diff = target - now;
+
+                if(diff <= 0) {
+                    el.innerHTML = "FINALIZADO";
+                    el.className = "text-xs font-bold text-red-500";
+                    return;
+                }
+
+                const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+                const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+                
+                el.innerHTML = `<span class="text-accent">${d}d</span> ${h}h ${m}m`;
+            }
+            update();
+            timerInterval = setInterval(update, 60000);
+        }
+
+        // ==========================================
+        // 10. INICIALIZACIÓN
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', initApp);
+
+    </script>
+</body>
+</html>
